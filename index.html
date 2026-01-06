@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Professional Chess AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+:root {
+    --light:#f0d9b5;
+    --dark:#b58863;
+    --select:#22c55e;
+    --black-color:black; /* Change AI piece color here */
+    --white-color:#ffffff; /* Player piece color */
+}
+
+body{
+    margin:0;
+    height:100vh;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    background:#020617;
+    font-family:Segoe UI, sans-serif;
+    color:white;
+}
+
+.container{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:10px;
+}
+
+#status{font-size:18px}
+
+#board{
+    display:grid;
+    grid-template-columns:repeat(8,70px);
+    grid-template-rows:repeat(8,70px);
+    border-radius:10px;
+    overflow:hidden;
+    box-shadow:0 0 25px rgba(56,189,248,.4);
+}
+
+.square{
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    font-size:40px;
+    cursor:pointer;
+}
+
+.light{background:var(--light)}
+.dark{background:var(--dark)}
+.selected{outline:4px solid var(--select)}
+.move{outline:4px solid rgba(0,0,0,.3)}
+
+.piece-white { color: var(--white-color); }
+.piece-black { color: var(--black-color); }
+
+</style>
+</head>
+
+<body>
+<div class="container">
+    <div id="status">Your move (White)</div>
+    <div id="board"></div>
+</div>
+
+<script>
+const boardEl=document.getElementById("board");
+const statusEl=document.getElementById("status");
+
+const pieces={
+ r:"♜",n:"♞",b:"♝",q:"♛",k:"♚",p:"♟",
+ R:"♖",N:"♘",B:"♗",Q:"♕",K:"♔",P:"♙"
+};
+
+let board=[
+"rnbqkbnr",
+"pppppppp",
+"........",
+"........",
+"........",
+"........",
+"PPPPPPPP",
+"RNBQKBNR"
+];
+
+let selected=null;
+let turn="white";
+
+// Draw board
+function draw(moves=[]){
+ boardEl.innerHTML="";
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+  const sq=document.createElement("div");
+  sq.className=`square ${(r+c)%2?"dark":"light"}`;
+  if(board[r][c]!="."){
+    sq.textContent=pieces[board[r][c]];
+    if(board[r][c]===board[r][c].toUpperCase()){
+        sq.classList.add("piece-white");
+    }else{
+        sq.classList.add("piece-black");
+    }
+  }
+  if(selected && selected.r==r && selected.c==c) sq.classList.add("selected");
+  moves.forEach(m=>{if(m.r==r&&m.c==c)sq.classList.add("move")});
+  sq.onclick=()=>click(r,c);
+  boardEl.appendChild(sq);
+ }
+}
+
+function click(r,c){
+ if(turn!=="white")return;
+ const p=board[r][c];
+ if(selected){
+  if(isLegal(selected,{r,c})){
+   move(selected,{r,c});
+   selected=null;
+   turn="black";
+   statusEl.textContent="Computer thinking...";
+   draw();
+   setTimeout(aiMove,600);
+  }else selected=null;
+ }else if(p!="."&&p===p.toUpperCase()){
+  selected={r,c};
+ }
+ draw(selected?moves(selected):[]);
+}
+
+function move(a,b){
+ const p=board[a.r][a.c];
+ board[b.r]=rep(board[b.r],b.c,p);
+ board[a.r]=rep(board[a.r],a.c,".");
+}
+
+function rep(s,i,ch){return s.slice(0,i)+ch+s.slice(i+1)}
+
+function moves(pos){
+ const p=board[pos.r][pos.c].toLowerCase();
+ let m=[];
+ const dir=turn==="white"?-1:1;
+
+ if(p=="p"){
+  if(board[pos.r+dir]?.[pos.c]===".")m.push({r:pos.r+dir,c:pos.c});
+ }
+ if(p=="r"||p=="q")lines(pos,m,[[1,0],[-1,0],[0,1],[0,-1]]);
+ if(p=="b"||p=="q")lines(pos,m,[[1,1],[1,-1],[-1,1],[-1,-1]]);
+ if(p=="n"){
+  [[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]]
+  .forEach(d=>{
+   const r=pos.r+d[0],c=pos.c+d[1];
+   if(board[r]?.[c]&&(board[r][c]=="."||board[r][c]===board[r][c].toUpperCase()))
+    m.push({r,c});
+  });
+ }
+ if(p=="k"){
+  for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
+   if(dr||dc){
+    const r=pos.r+dr,c=pos.c+dc;
+    if(board[r]?.[c]&&(board[r][c]=="."||board[r][c]===board[r][c].toUpperCase()))
+     m.push({r,c});
+   }
+  }
+ }
+ return m;
+}
+
+function lines(pos,m,dirs){
+ dirs.forEach(d=>{
+  let r=pos.r+d[0],c=pos.c+d[1];
+  while(board[r]?.[c]){
+   if(board[r][c]===".")m.push({r,c});
+   else{ if(board[r][c]===board[r][c].toUpperCase())m.push({r,c}); break; }
+   r+=d[0];c+=d[1];
+  }
+ });
+}
+
+function isLegal(a,b){return moves(a).some(m=>m.r==b.r&&m.c==b.c)}
+
+function aiMove(){
+ let all=[];
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+  if(board[r][c]!="."&&board[r][c]===board[r][c].toLowerCase()){
+   moves({r,c}).forEach(m=>{
+    all.push({from:{r,c},to:m,capture:board[m.r][m.c]!="."});
+   });
+  }
+ }
+ const captures=all.filter(m=>m.capture);
+ const moveAI=(captures.length?captures:all)[Math.floor(Math.random()*(captures.length||all.length))];
+ move(moveAI.from,moveAI.to);
+ turn="white";
+ statusEl.textContent="Your move (White)";
+ draw();
+}
+
+draw();
+</script>
+</body>
+</html>
